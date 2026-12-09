@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TileForge — Editor de mapas em tiles para pixel art</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #17101f; --card: #221a30; --card2: #2a2138; --line: #3a2f4d;
+    --text: #f2ecf7; --muted: #b3a6c4; --accent: #ff5c8a; --accent2: #99293f;
+    --green: #57a84a; --gold: #ffd23f;
+  }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 20px; flex-wrap: wrap; }
+  header canvas { image-rendering: pixelated; width: 48px; height: 48px; border: 2px solid var(--line); border-radius: 8px; background: #2b1a2e; }
+  header h1 { font-size: 26px; letter-spacing: .5px; }
+  header h1 b { color: var(--accent); }
+  header p { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  header .spacer { flex: 1; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select, input[type="text"] {
+    background: var(--card2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent2); border-color: #c04a5e; font-weight: 600; }
+  button.primary:hover { background: #b03248; }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  main { display: flex; gap: 14px; padding: 0 20px 20px; align-items: flex-start; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .panel h2 { font-size: 15px; margin-bottom: 10px; color: var(--gold); }
+  .panel h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .panel h3:first-of-type { margin-top: 0; }
+  .side { width: 252px; flex-shrink: 0; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tools button { padding: 9px 6px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .row label { font-size: 13px; color: var(--muted); }
+  .row select, .row input[type="text"] { padding: 6px 8px; }
+  .check { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); margin: 5px 0; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .presets button { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 10px; }
+  .presets button small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+  kbd { background: var(--card2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 11px; }
+  .stage { flex: 1; min-width: 0; }
+  .stage-scroll { overflow: auto; max-height: calc(100vh - 190px); background: #100a16; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  #mapCanvas { image-rendering: pixelated; display: block; background: #000; cursor: crosshair; touch-action: none; }
+  .statusbar { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding: 10px 4px 0; }
+  .statusbar b { color: var(--text); }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tile-btn { background: var(--card2); border: 2px solid var(--line); border-radius: 8px; padding: 6px 4px 4px; cursor: pointer; text-align: center; }
+  .tile-btn:hover { border-color: var(--accent); }
+  .tile-btn.active { border-color: var(--gold); background: #3a2f4d; }
+  .tile-btn canvas { image-rendering: pixelated; width: 36px; height: 36px; }
+  .tile-btn span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.2; }
+  .tile-btn.active span { color: var(--text); }
+  .tile-group { font-size: 12px; color: var(--gold); margin: 10px 0 6px; text-transform: uppercase; letter-spacing: .5px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    background: #2e9e5b; color: #fff; padding: 10px 18px; border-radius: 999px;
+    font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50;
+  }
+  #toast.show { opacity: 1; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 20px 18px; }
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    .side { width: 100%; }
+    .stage-scroll { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <canvas id="liaMascot" width="16" height="16" title="Lia"></canvas>
+  <div>
+    <h1>Tile<b>Forge</b></h1>
+    <p>Monte mapas em tiles para jogos pixel art — no clima de Elarien, direto no navegador.</p>
+  </div>
+  <div class="spacer"></div>
+  <div class="actions">
+    <button id="btnUndo" title="Desfazer (Ctrl+Z)">↩ Desfazer</button>
+    <button id="btnRedo" title="Refazer (Ctrl+Y)">↪ Refazer</button>
+    <button id="btnClear">🗑 Limpar mapa</button>
+    <button id="btnImport">⬆ Importar JSON</button>
+    <button id="btnExportJson" class="primary">⬇ Exportar JSON</button>
+    <button id="btnExportPng" class="primary">🖼 Exportar PNG</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel side">
+    <h2>🛠 Ferramentas</h2>
+    <div class="tools">
+      <button id="tool-brush" class="active" title="Pincel (B)">🖌 Pincel</button>
+      <button id="tool-eraser" title="Borracha (E)">🧽 Borracha</button>
+      <button id="tool-fill" title="Balde (F)">🪣 Balde</button>
+      <button id="tool-picker" title="Conta-gotas (I)">💧 Conta-gotas</button>
+    </div>
+
+    <h3>Camada</h3>
+    <div class="row">
+      <button id="layer-ground" class="active">🌱 Chão <kbd>1</kbd></button>
+      <button id="layer-object">🌳 Objetos <kbd>2</kbd></button>
+    </div>
+    <label class="check"><input type="checkbox" id="showObjects" checked> Mostrar objetos</label>
+    <label class="check"><input type="checkbox" id="showGrid" checked> Mostrar grade</label>
+
+    <h3>Colisão</h3>
+    <div class="row">
+      <button id="btnCollision">🚧 Marcar colisão <kbd>C</kbd></button>
+    </div>
+    <label class="check"><input type="checkbox" id="showCollision"> Mostrar colisão</label>
+    <p class="hint">Água e objetos sólidos já bloqueiam sozinhos ao pintar. No modo colisão, clique num tile para ligar/desligar o bloqueio manual.</p>
+
+    <h3>Tamanho do mapa</h3>
+    <div class="row">
+      <label>Largura</label>
+      <select id="mapW"></select>
+      <label>Altura</label>
+      <select id="mapH"></select>
+    </div>
+    <div class="row">
+      <label>Zoom</label>
+      <select id="zoomSel">
+        <option value="0.75">75%</option>
+        <option value="1" selected>100%</option>
+        <option value="1.5">150%</option>
+        <option value="2">200%</option>
+      </select>
+      <button id="btnResize">Aplicar tamanho</button>
+    </div>
+    <div class="row">
+      <label>Nome</label>
+      <input type="text" id="mapName" value="Vila do Pôr do Sol" style="flex:1; min-width:120px">
+    </div>
+
+    <h3>🗺 Presets de Elarien</h3>
+    <div class="presets">
+      <button data-preset="vila">🌇 Vila do Pôr do Sol<small>praça, casas, jardim e lago</small></button>
+      <button data-preset="campos">🌾 Campos de Elarien<small>rio, ponte e flores</small></button>
+      <button data-preset="floresta">🌲 Floresta<small>clareira no meio da mata</small></button>
+    </div>
+    <p class="hint">Atalhos: <kbd>B</kbd> pincel · <kbd>E</kbd> borracha · <kbd>F</kbd> balde · <kbd>I</kbd> conta-gotas · <kbd>1</kbd>/<kbd>2</kbd> camadas · <kbd>C</kbd> colisão · <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> desfazer/refazer. O mapa salva sozinho no navegador.</p>
+  </section>
+
+  <section class="stage">
+    <div class="stage-scroll">
+      <canvas id="mapCanvas" width="640" height="480"></canvas>
+    </div>
+    <div class="statusbar">
+      <span>Célula: <b id="stCell">—</b></span>
+      <span>Tile: <b id="stTile">grama</b></span>
+      <span>Camada: <b id="stLayer">Chão</b></span>
+      <span>Ferramenta: <b id="stTool">Pincel</b></span>
+      <span>Mapa: <b id="stSize">20×15</b></span>
+      <span>Bloqueados: <b id="stBlocked">0</b></span>
+    </div>
+  </section>
+
+  <section class="panel side">
+    <h2>🎨 Paleta de tiles</h2>
+    <div id="tilePalette"></div>
+    <h3>Tile selecionado</h3>
+    <div class="row"><canvas id="selPreview" width="32" height="32" style="image-rendering:pixelated; width:48px; height:48px; border:2px solid var(--line); border-radius:8px;"></canvas>
+    <div><div id="selName" style="font-weight:600">grama</div><div id="selInfo" style="font-size:12px; color:var(--muted)">chão · pode andar</div></div></div>
+    <p class="hint">Clique num tile para selecionar. Tiles de chão vão para a camada de baixo; objetos vão para a camada de cima e a camada muda junto.</p>
+  </section>
+</main>
+
+<footer>Feito com ♥ no TileForge — tudo acontece no seu navegador, nenhuma imagem é enviada para servidor nenhum.</footer>
+<div id="toast"></div>
+<input type="file" id="fileInput" accept=".json,application/json" style="display:none">
+<script>
+"use strict";
+/* ============================== Lia (mesma arte do PixelForge/PaletteForge) ============================== */
+const LIA_COLORS = {
+  H: "#99293f", S: "#eaa886", E: "#2f6fd0", B: "#23232b", W: "#f5f5f5",
+};
+const LIA_MAP = [
+  "....HHHHHHHH....",
+  "...HHHHHHHHHH...",
+  "..HHHHHHHHHHHH..",
+  "..HHSSSSSSSSHH..",
+  "..HSSSSSSSSSSH..",
+  "..HSSESSSSESSH..",
+  "..HSSSSSSSSSSH..",
+  "...SSSSSSSSSS...",
+  "...SSSSSSSSSS...",
+  "....HHHHHHHH....",
+  "...HHHHHHHHHH...",
+  "..HHHHBBBBHHHH..",
+  "..HHHBBBBBBHHH..",
+  "..HHBBBBBBBBHH..",
+  "...BBBBBBBBBB...",
+  "...WW......WW...",
+];
+function drawLiaInto(canvas){
+  const x = canvas.getContext("2d");
+  LIA_MAP.forEach((row, y) => {
+    for (let px = 0; px < 16; px++){
+      const col = LIA_COLORS[row[px]];
+      if (col){ x.fillStyle = col; x.fillRect(px, y, 1, 1); }
+    }
+  });
+}
+drawLiaInto(document.getElementById("liaMascot"));
+
+/* ============================== Utilidades ============================== */
+const $ = (s) => document.querySelector(s);
+const TILE = 32;
+function px(g, x, y, w, h, c){ g.fillStyle = c; g.fillRect(x, y, w, h); }
+function speck(g, seed, colors, n){ // pintinhas determinísticas
+  let s = seed;
+  const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+  for (let i = 0; i < n; i++){
+    px(g, 1 + Math.floor(rnd() * 30), 1 + Math.floor(rnd() * 30), 2, 2, colors[Math.floor(rnd() * colors.length)]);
+  }
+}
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
+}
+function downloadBlob(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ============================== Tiles (desenhados proceduralmente, 32×32) ============================== */
+function paintGrama(g, phase){
+  px(g, 0, 0, 32, 32, "#57a84a");
+  speck(g, 11, ["#3e8f38", "#79c46a", "#4c9a41"], 26);
+  px(g, 5, 6, 2, 4, "#6fbf5a"); px(g, 20, 18, 2, 4, "#6fbf5a"); px(g, 12, 26, 2, 3, "#6fbf5a");
+}
+function paintGramaFlor(g){
+  paintGrama(g);
+  px(g, 6, 8, 2, 2, "#ff7fb0"); px(g, 5, 9, 4, 2, "#ff7fb0"); px(g, 6, 11, 2, 2, "#ff7fb0");
+  px(g, 22, 20, 2, 2, "#f5f5f5"); px(g, 21, 21, 4, 2, "#f5f5f5"); px(g, 22, 23, 2, 2, "#f5f5f5");
+  px(g, 14, 14, 2, 2, "#ffd23f");
+}
+function paintTerra(g){
+  px(g, 0, 0, 32, 32, "#b08a54");
+  speck(g, 23, ["#8f6b3d", "#c9a26e", "#9c7a48"], 30);
+  px(g, 8, 10, 3, 2, "#9c9c9c"); px(g, 22, 22, 3, 2, "#9c9c9c");
+}
+function paintAreia(g){
+  px(g, 0, 0, 32, 32, "#e9d28c");
+  speck(g, 37, ["#d8bd6e", "#f4e3a8", "#cbb26a"], 24);
+}
+function paintAgua(g, phase){
+  px(g, 0, 0, 32, 32, "#2f6fd0");
+  const off = phase ? 4 : 0;
+  px(g, 4 + off, 8, 10, 2, "#7fb2f0"); px(g, 18 + (phase ? -4 : 0), 8, 8, 2, "#7fb2f0");
+  px(g, 2, 20, 8, 2, "#7fb2f0"); px(g, 20, 20, 10, 2, "#7fb2f0");
+  px(g, 8, 14, 6, 2, "#2a5cb8"); px(g, 20, 26, 8, 2, "#2a5cb8");
+  speck(g, 51, ["#2a5cb8", "#3a7bd5"], 8);
+}
+function paintPedra(g){
+  px(g, 0, 0, 32, 32, "#9aa0a6");
+  px(g, 0, 15, 32, 2, "#7d838a"); px(g, 15, 0, 2, 32, "#7d838a");
+  speck(g, 67, ["#7d838a", "#b9bec4", "#8d9399"], 14);
+}
+function paintPonte(g){
+  px(g, 0, 0, 32, 32, "#2f6fd0");
+  for (let y = 0; y < 32; y += 8){ px(g, 0, y, 32, 6, "#b07f45"); px(g, 0, y + 6, 32, 2, "#7d5a2e"); }
+  px(g, 0, 0, 3, 32, "#6b4a26"); px(g, 29, 0, 3, 32, "#6b4a26");
+  px(g, 4, 2, 2, 2, "#5a3d20"); px(g, 26, 2, 2, 2, "#5a3d20");
+}
+function paintTabua(g){
+  px(g, 0, 0, 32, 32, "#a8763e");
+  for (let y = 0; y < 32; y += 8){ px(g, 0, y, 32, 6, "#b07f45"); px(g, 0, y + 6, 32, 2, "#7d5a2e"); }
+  px(g, 6, 2, 2, 2, "#5a3d20"); px(g, 24, 10, 2, 2, "#5a3d20"); px(g, 12, 26, 2, 2, "#5a3d20");
+}
+function paintArvore(g){
+  px(g, 14, 22, 4, 10, "#6b4a26"); px(g, 13, 26, 2, 4, "#5a3d20"); px(g, 17, 26, 2, 4, "#5a3d20");
+  px(g, 8, 6, 16, 6, "#2e7d32"); px(g, 6, 10, 20, 6, "#2e7d32"); px(g, 4, 14, 24, 6, "#43a047");
+  px(g, 10, 4, 6, 4, "#66bb6a"); px(g, 18, 12, 5, 3, "#66bb6a"); px(g, 6, 16, 4, 3, "#66bb6a");
+  px(g, 22, 18, 4, 3, "#2e7d32");
+}
+function paintArbusto(g){
+  px(g, 6, 20, 20, 10, "#3e8f38"); px(g, 4, 24, 24, 6, "#3e8f38");
+  px(g, 9, 16, 14, 6, "#57a84a"); px(g, 12, 13, 8, 4, "#57a84a");
+  px(g, 8, 18, 4, 3, "#79c46a"); px(g, 20, 22, 4, 3, "#79c46a");
+}
+function paintFlor(g, petal){
+  px(g, 15, 16, 2, 14, "#3e8f38"); px(g, 12, 24, 3, 2, "#3e8f38");
+  px(g, 14, 8, 4, 4, petal); px(g, 12, 10, 8, 4, petal); px(g, 14, 14, 4, 2, petal);
+  px(g, 15, 10, 2, 2, "#ffd23f");
+}
+function paintCerca(g){
+  px(g, 4, 8, 3, 22, "#7d5a2e"); px(g, 25, 8, 3, 22, "#7d5a2e");
+  px(g, 0, 10, 32, 3, "#a8763e"); px(g, 0, 20, 32, 3, "#a8763e");
+  px(g, 4, 6, 3, 2, "#a8763e"); px(g, 25, 6, 3, 2, "#a8763e");
+}
+function paintLanterna(g){
+  px(g, 15, 12, 2, 20, "#4a4a55");
+  px(g, 11, 4, 10, 8, "#ffd23f"); px(g, 10, 3, 12, 2, "#2b2b33"); px(g, 10, 12, 12, 2, "#2b2b33");
+  px(g, 13, 6, 2, 4, "#fff3b0"); px(g, 17, 6, 2, 4, "#fff3b0");
+  px(g, 9, 6, 2, 2, "#ffec99"); px(g, 21, 6, 2, 2, "#ffec99");
+}
+function paintTronco(g){
+  px(g, 4, 18, 24, 10, "#8a6a3d"); px(g, 4, 18, 24, 2, "#a8763e");
+  px(g, 2, 19, 4, 8, "#c9a26e"); px(g, 3, 21, 2, 4, "#8a6a3d");
+  px(g, 8, 28, 3, 2, "#5a3d20"); px(g, 20, 28, 3, 2, "#5a3d20");
+  px(g, 10, 22, 2, 2, "#6b4a26"); px(g, 18, 22, 2, 2, "#6b4a26");
+}
+function paintParede(g){
+  px(g, 0, 0, 32, 32, "#f0e2c8");
+  px(g, 0, 0, 32, 3, "#6b4a26"); px(g, 0, 29, 32, 3, "#6b4a26");
+  px(g, 0, 0, 3, 32, "#6b4a26"); px(g, 29, 0, 3, 32, "#6b4a26");
+  px(g, 14, 3, 4, 26, "#8a6a3d");
+  px(g, 6, 12, 5, 5, "#7fb2f0"); px(g, 21, 12, 5, 5, "#7fb2f0");
+}
+function paintTelhado(g){
+  px(g, 0, 0, 32, 32, "#99293f");
+  px(g, 2, 6, 28, 4, "#c0392b"); px(g, 4, 12, 24, 4, "#c0392b"); px(g, 6, 18, 20, 4, "#c0392b");
+  px(g, 8, 24, 16, 4, "#c0392b"); px(g, 10, 28, 12, 4, "#a93226");
+  for (let x = 6; x < 28; x += 6){ px(g, x, 6, 2, 22, "#7d2129"); }
+}
+function paintRocha(g){
+  px(g, 8, 16, 16, 14, "#8d9399"); px(g, 6, 22, 20, 8, "#8d9399");
+  px(g, 10, 12, 12, 6, "#8d9399"); px(g, 12, 9, 8, 4, "#b9bec4");
+  px(g, 8, 26, 4, 4, "#6e747a"); px(g, 20, 24, 4, 4, "#6e747a");
+}
+function paintCogumelo(g){
+  px(g, 13, 18, 6, 13, "#f0e2c8"); px(g, 12, 28, 8, 3, "#d8c9a8");
+  px(g, 8, 10, 16, 8, "#d23b2e"); px(g, 6, 14, 20, 4, "#d23b2e");
+  px(g, 11, 11, 3, 3, "#f5f5f5"); px(g, 18, 13, 3, 3, "#f5f5f5"); px(g, 15, 15, 2, 2, "#f5f5f5");
+}
+
+/* id, nome, camada (ground/object), sólido (bloqueia), pintor */
+const TILES = [
+  { id: "grama",       name: "grama",        layer: "ground", solid: false, paint: paintGrama },
+  { id: "grama-flor",  name: "grama florida",layer: "ground", solid: false, paint: paintGramaFlor },
+  { id: "terra",       name: "terra/caminho",layer: "ground", solid: false, paint: paintTerra },
+  { id: "areia",       name: "areia",        layer: "ground", solid: false, paint: paintAreia },
+  { id: "agua",        name: "água",         layer: "ground", solid: true,  paint: paintAgua },
+  { id: "pedra",       name: "pedra",        layer: "ground", solid: false, paint: paintPedra },
+  { id: "ponte",       name: "ponte",        layer: "ground", solid: false, paint: paintPonte },
+  { id: "tabua",       name: "tábua",        layer: "ground", solid: false, paint: paintTabua },
+  { id: "arvore",      name: "árvore",       layer: "object", solid: true,  paint: paintArvore },
+  { id: "arbusto",     name: "arbusto",      layer: "object", solid: true,  paint: paintArbusto },
+  { id: "flor",        name: "flor",         layer: "object", solid: false, paint: (g) => paintFlor(g, "#ff7fb0") },
+  { id: "flor-branca", name: "flor branca",  layer: "object", solid: false, paint: (g) => paintFlor(g, "#f5f5f5") },
+  { id: "cerca",       name: "cerca",        layer: "object", solid: true,  paint: paintCerca },
+  { id: "lanterna",    name: "lanterna",     layer: "object", solid: true,  paint: paintLanterna },
+  { id: "tronco",      name: "tronco",       layer: "object", solid: true,  paint: paintTronco },
+  { id: "parede",      name: "parede",       layer: "object", solid: true,  paint: paintParede },
+  { id: "telhado",     name: "telhado",      layer: "object", solid: true,  paint: paintTelhado },
+  { id: "rocha",       name: "rocha",        layer: "object", solid: true,  paint: paintRocha },
+  { id: "cogumelo",    name: "cogumelo",     layer: "object", solid: false, paint: paintCogumelo },
+];
+const TILE_BY_ID = Object.fromEntries(TILES.map(t => [t.id, t]));
+
+/* Pré-renderiza cada tile num canvas 32×32 (água tem 2 fases p/ animação) */
+const tileCanvas = {};
+TILES.forEach(t => {
+  const c = document.createElement("canvas"); c.width = TILE; c.height = TILE;
+  t.paint(c.getContext("2d"), false);
+  tileCanvas[t.id] = c;
+  if (t.id === "agua"){
+    const c2 = document.createElement("canvas"); c2.width = TILE; c2.height = TILE;
+    t.paint(c2.getContext("2d"), true);
+    tileCanvas["agua~1"] = c2;
+  }
+});
+
+/* ============================== Estado ============================== */
+const DEFAULT_W = 20, DEFAULT_H = 15;
+const SAVE_KEY = "tileforge_v1";
+let state = {
+  name: "Vila do Pôr do Sol",
+  w: DEFAULT_W, h: DEFAULT_H,
+  ground: [],   // [y][x] -> tile id
+  objects: [],  // [y][x] -> tile id ou null
+  collision: [],// [y][x] -> bool
+};
+let selectedTile = "grama";
+let activeLayer = "ground";
+let activeTool = "brush";
+let collisionMode = false;
+let waterPhase = false;
+let zoom = 1;
+
+function newGrid(w, h, fill){
+  return Array.from({ length: h }, () => Array.from({ length: w }, () => fill));
+}
+function blankMap(w, h, name){
+  state = { name: name || "Mapa novo", w, h,
+    ground: newGrid(w, h, "grama"), objects: newGrid(w, h, null), collision: newGrid(w, h, false) };
+}
+function syncCollisionCell(x, y){
+  const g = state.ground[y][x], o = state.objects[y][x];
+  state.collision[y][x] = !!((TILE_BY_ID[g] && TILE_BY_ID[g].solid) || (o && TILE_BY_ID[o] && TILE_BY_ID[o].solid));
+}
+function syncCollisionAll(){
+  for (let y = 0; y < state.h; y++) for (let x = 0; x < state.w; x++) syncCollisionCell(x, y);
+}
+
+/* ============================== Histórico (undo/redo) ============================== */
+let undoStack = [], redoStack = [];
+function snapshot(){
+  return JSON.stringify({ name: state.name, w: state.w, h: state.h,
+    ground: state.ground, objects: state.objects, collision: state.collision });
+}
+function restore(snap){
+  const d = JSON.parse(snap);
+  state = { name: d.name, w: d.w, h: d.h, ground: d.ground, objects: d.objects, collision: d.collision };
+  $("#mapName").value = state.name;
+  syncSizeUI(); render();
+}
+function pushHistory(){
+  undoStack.push(snapshot());
+  if (undoStack.length > 50) undoStack.shift();
+  redoStack = [];
+}
+function undo(){
+  if (!undoStack.length) return toast("Nada para desfazer");
+  redoStack.push(snapshot());
+  restore(undoStack.pop());
+  save(); toast("Desfeito");
+}
+function redo(){
+  if (!redoStack.length) return toast("Nada para refazer");
+  undoStack.push(snapshot());
+  restore(redoStack.pop());
+  save(); toast("Refeito");
+}
+
+/* ============================== Render ============================== */
+const canvas = $("#mapCanvas");
+const ctx = canvas.getContext("2d");
+function render(){
+  canvas.width = state.w * TILE;
+  canvas.height = state.h * TILE;
+  canvas.style.width = (state.w * TILE * zoom) + "px";
+  canvas.style.height = (state.h * TILE * zoom) + "px";
+  for (let y = 0; y < state.h; y++){
+    for (let x = 0; x < state.w; x++){
+      let gid = state.ground[y][x];
+      if (gid === "agua" && waterPhase) gid = "agua~1";
+      ctx.drawImage(tileCanvas[gid], x * TILE, y * TILE);
+      const o = state.objects[y][x];
+      if (o && $("#showObjects").checked) ctx.drawImage(tileCanvas[o], x * TILE, y * TILE);
+    }
+  }
+  if ($("#showGrid").checked){
+    ctx.strokeStyle = "rgba(255,255,255,0.10)"; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= state.w; x++){ ctx.moveTo(x * TILE + .5, 0); ctx.lineTo(x * TILE + .5, state.h * TILE); }
+    for (let y = 0; y <= state.h; y++){ ctx.moveTo(0, y * TILE + .5); ctx.lineTo(state.w * TILE, y * TILE + .5); }
+    ctx.stroke();
+  }
+  if (collisionMode || $("#showCollision").checked){
+    for (let y = 0; y < state.h; y++) for (let x = 0; x < state.w; x++){
+      if (!state.collision[y][x]) continue;
+      ctx.fillStyle = "rgba(255,40,60,0.35)";
+      ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      ctx.strokeStyle = "rgba(255,40,60,0.9)"; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x * TILE + 6, y * TILE + 6); ctx.lineTo(x * TILE + 26, y * TILE + 26);
+      ctx.moveTo(x * TILE + 26, y * TILE + 6); ctx.lineTo(x * TILE + 6, y * TILE + 26);
+      ctx.stroke();
+    }
+  }
+  updateStatus();
+}
+function updateStatus(){
+  let blocked = 0;
+  for (let y = 0; y < state.h; y++) for (let x = 0; x < state.w; x++) if (state.collision[y][x]) blocked++;
+  $("#stSize").textContent = state.w + "×" + state.h;
+  $("#stBlocked").textContent = blocked;
+  $("#stTile").textContent = TILE_BY_ID[selectedTile].name;
+  $("#stLayer").textContent = activeLayer === "ground" ? "Chão" : "Objetos";
+  $("#stTool").textContent = collisionMode ? "Colisão" :
+    { brush: "Pincel", eraser: "Borracha", fill: "Balde", picker: "Conta-gotas" }[activeTool];
+}
+
+/* Animação suave da água */
+setInterval(() => {
+  let hasWater = false;
+  for (let y = 0; y < state.h && !hasWater; y++)
+    for (let x = 0; x < state.w; x++) if (state.ground[y][x] === "agua"){ hasWater = true; break; }
+  if (!hasWater) return;
+  waterPhase = !waterPhase;
+  render();
+}, 800);
+
+/* ============================== Ferramentas ============================== */
+function cellFromEvent(e){
+  const r = canvas.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / (r.width / state.w));
+  const y = Math.floor((e.clientY - r.top) / (r.height / state.h));
+  if (x < 0 || y < 0 || x >= state.w || y >= state.h) return null;
+  return { x, y };
+}
+function paintCell(x, y){
+  if (collisionMode){ state.collision[y][x] = !state.collision[y][x]; return; }
+  if (activeTool === "picker"){
+    const o = state.objects[y][x];
+    if (o){ selectTile(o); }
+    else selectTile(state.ground[y][x]);
+    return;
+  }
+  if (activeTool === "fill"){ floodFill(x, y); return; }
+  if (activeTool === "eraser"){
+    if (activeLayer === "ground"){ state.ground[y][x] = "grama"; }
+    else state.objects[y][x] = null;
+  } else {
+    if (activeLayer === "ground") state.ground[y][x] = selectedTile;
+    else state.objects[y][x] = selectedTile;
+  }
+  syncCollisionCell(x, y);
+}
+function floodFill(sx, sy){
+  const layer = activeLayer === "ground" ? state.ground : state.objects;
+  const target = layer[sy][sx];
+  const repl = activeTool === "eraser" ? (activeLayer === "ground" ? "grama" : null) : selectedTile;
+  if (target === repl) return;
+  const stack = [[sx, sy]];
+  const seen = new Set();
+  while (stack.length){
+    const [x, y] = stack.pop();
+    const k = y * state.w + x;
+    if (seen.has(k) || x < 0 || y < 0 || x >= state.w || y >= state.h) continue;
+    if (layer[y][x] !== target) continue;
+    seen.add(k);
+    layer[y][x] = repl;
+    syncCollisionCell(x, y);
+    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+}
+
+let painting = false, strokeStarted = false;
+canvas.addEventListener("pointerdown", (e) => {
+  const c = cellFromEvent(e);
+  if (!c) return;
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  painting = true; strokeStarted = false;
+  if (activeTool !== "picker"){ pushHistory(); strokeStarted = true; }
+  paintCell(c.x, c.y);
+  render(); scheduleSave();
+});
+canvas.addEventListener("pointermove", (e) => {
+  const c = cellFromEvent(e);
+  $("#stCell").textContent = c ? `(${c.x}, ${c.y})` : "—";
+  if (!painting || !c) return;
+  if (activeTool === "picker" || activeTool === "fill") return;
+  paintCell(c.x, c.y);
+  render(); scheduleSave();
+});
+canvas.addEventListener("pointerup", () => { if (painting) save(); painting = false; });
+canvas.addEventListener("pointerleave", () => { $("#stCell").textContent = "—"; });
+
+/* ============================== Seleção de tile / camada / ferramenta ============================== */
+function selectTile(id){
+  selectedTile = id;
+  const t = TILE_BY_ID[id];
+  activeLayer = t.layer;
+  document.querySelectorAll(".tile-btn").forEach(b => b.classList.toggle("active", b.dataset.tile === id));
+  $("#layer-ground").classList.toggle("active", activeLayer === "ground");
+  $("#layer-object").classList.toggle("active", activeLayer === "object");
+  const pv = $("#selPreview").getContext("2d");
+  pv.clearRect(0, 0, 32, 32);
+  pv.drawImage(tileCanvas[id], 0, 0);
+  $("#selName").textContent = t.name;
+  $("#selInfo").textContent = (t.layer === "ground" ? "chão" : "objeto") + " · " + (t.solid ? "bloqueia passagem" : "pode andar");
+  updateStatus();
+}
+function setTool(tool){
+  activeTool = tool; collisionMode = false;
+  ["brush", "eraser", "fill", "picker"].forEach(t =>
+    $("#tool-" + t).classList.toggle("active", t === tool));
+  $("#btnCollision").classList.remove("active");
+  updateStatus();
+}
+function setLayer(layer){
+  activeLayer = layer;
+  $("#layer-ground").classList.toggle("active", layer === "ground");
+  $("#layer-object").classList.toggle("active", layer === "object");
+  updateStatus();
+}
+["brush", "eraser", "fill", "picker"].forEach(t =>
+  $("#tool-" + t).addEventListener("click", () => setTool(t)));
+$("#layer-ground").addEventListener("click", () => setLayer("ground"));
+$("#layer-object").addEventListener("click", () => setLayer("object"));
+$("#btnCollision").addEventListener("click", () => {
+  collisionMode = !collisionMode;
+  $("#btnCollision").classList.toggle("active", collisionMode);
+  if (collisionMode) $("#showCollision").checked = true;
+  render();
+});
+$("#showObjects").addEventListener("change", render);
+$("#showGrid").addEventListener("change", render);
+$("#showCollision").addEventListener("change", render);
+
+/* Paleta de tiles */
+(function buildPalette(){
+  const wrap = $("#tilePalette");
+  ["ground", "object"].forEach(layer => {
+    const h = document.createElement("div");
+    h.className = "tile-group";
+    h.textContent = layer === "ground" ? "🌱 Chão" : "🌳 Objetos";
+    wrap.appendChild(h);
+    const grid = document.createElement("div");
+    grid.className = "tiles";
+    TILES.filter(t => t.layer === layer).forEach(t => {
+      const b = document.createElement("button");
+      b.className = "tile-btn"; b.dataset.tile = t.id;
+      b.title = t.name + (t.solid ? " (bloqueia)" : "");
+      const c = document.createElement("canvas"); c.width = TILE; c.height = TILE;
+      c.getContext("2d").drawImage(tileCanvas[t.id], 0, 0);
+      const s = document.createElement("span"); s.textContent = t.name;
+      b.appendChild(c); b.appendChild(s);
+      b.addEventListener("click", () => selectTile(t.id));
+      grid.appendChild(b);
+    });
+    wrap.appendChild(grid);
+  });
+})();
+
+/* Teclado */
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.ctrlKey || e.metaKey){
+    if (e.key.toLowerCase() === "z" && !e.shiftKey){ e.preventDefault(); undo(); }
+    else if (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)){ e.preventDefault(); redo(); }
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (k === "b") setTool("brush");
+  else if (k === "e") setTool("eraser");
+  else if (k === "f") setTool("fill");
+  else if (k === "i") setTool("picker");
+  else if (k === "1") setLayer("ground");
+  else if (k === "2") setLayer("object");
+  else if (k === "c") $("#btnCollision").click();
+});
+$("#btnUndo").addEventListener("click", undo);
+$("#btnRedo").addEventListener("click", redo);
+$("#btnClear").addEventListener("click", () => {
+  if (!confirm("Limpar o mapa inteiro? (dá para desfazer com Ctrl+Z)")) return;
+  pushHistory();
+  blankMap(state.w, state.h, state.name);
+  render(); save(); toast("Mapa limpo");
+});
+
+/* ============================== Presets de Elarien ============================== */
+function setG(x, y, id){ if (x >= 0 && y >= 0 && x < state.w && y < state.h) state.ground[y][x] = id; }
+function setO(x, y, id){ if (x >= 0 && y >= 0 && x < state.w && y < state.h) state.objects[y][x] = id; }
+function rectG(x0, y0, x1, y1, id){ for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) setG(x, y, id); }
+function rectO(x0, y0, x1, y1, id){ for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) setO(x, y, id); }
+
+function presetVila(){
+  blankMap(20, 15, "Vila do Pôr do Sol");
+  rectG(0, 7, 19, 7, "terra");            // rua principal
+  rectG(9, 0, 10, 14, "terra");           // rua vertical
+  rectG(8, 6, 11, 8, "pedra");            // praça
+  rectO(2, 1, 5, 1, "telhado"); rectO(2, 2, 5, 3, "parede");   // casa 1
+  rectO(14, 1, 17, 1, "telhado"); rectO(14, 2, 17, 3, "parede"); // casa 2
+  for (let x = 2; x <= 6; x++){ setO(x, 10, "cerca"); setO(x, 13, "cerca"); } // jardim
+  for (let y = 11; y <= 12; y++){ setO(2, y, "cerca"); setO(6, y, "cerca"); }
+  setO(4, 13, null);                       // portão do jardim
+  setO(3, 11, "flor"); setO(5, 11, "flor-branca"); setO(3, 12, "flor-branca"); setO(5, 12, "flor");
+  rectG(16, 11, 18, 13, "agua"); setG(15, 12, "areia"); // lago
+  [[0,0],[19,0],[0,14],[19,14],[7,1],[12,1],[0,5],[19,5]].forEach(([x,y]) => setO(x, y, "arvore"));
+  [[8,6],[11,6],[8,8],[11,8]].forEach(([x,y]) => setO(x, y, "lanterna"));
+  [[1,8],[18,8],[6,13]].forEach(([x,y]) => setO(x, y, "arbusto"));
+  [[3,5],[16,5],[5,9],[13,9]].forEach(([x,y]) => setO(x, y, "flor"));
+  setO(6, 4, "cogumelo");
+}
+function presetCampos(){
+  blankMap(20, 15, "Campos de Elarien");
+  [[2,2],[5,4],[7,13],[11,2],[13,5],[4,8],[17,4],[8,12],[14,13],[18,9]].forEach(([x,y]) => setG(x, y, "grama-flor"));
+  rectG(0, 7, 14, 7, "terra"); rectG(17, 7, 19, 7, "terra"); // caminho até o rio
+  rectG(15, 0, 16, 14, "agua");           // rio
+  setG(15, 7, "ponte"); setG(16, 7, "ponte"); // ponte sobre o rio
+  [[5,10],[6,10],[7,11],[8,11],[9,12],[10,12]].forEach(([x,y]) => setG(x, y, "terra")); // trilha
+  [[2,2],[4,12],[8,2],[11,4],[18,2],[18,12],[3,9]].forEach(([x,y]) => setO(x, y, "arvore"));
+  [[6,3],[12,11],[17,10]].forEach(([x,y]) => setO(x, y, "arbusto"));
+  [[14,3],[14,11],[17,3],[17,12]].forEach(([x,y]) => setO(x, y, "flor-branca"));
+  [[13,2],[9,13]].forEach(([x,y]) => setO(x, y, "rocha"));
+  setO(14, 6, "lanterna"); setO(17, 8, "lanterna");
+  setO(7, 13, "cogumelo"); setO(12, 2, "cogumelo");
+  [[5,6],[10,5],[3,13]].forEach(([x,y]) => setO(x, y, "flor"));
+}
+function presetFloresta(){
+  blankMap(20, 15, "Floresta");
+  for (let x = 0; x < 20; x++){ setO(x, 0, "arvore"); setO(x, 14, "arvore"); }
+  for (let y = 1; y < 14; y++){ setO(0, y, "arvore"); setO(19, y, "arvore"); }
+  setO(9, 0, null); setO(10, 0, null); setO(9, 14, null); setO(10, 14, null); // entradas
+  rectG(9, 1, 10, 5, "terra"); rectG(9, 9, 10, 13, "terra"); // trilha
+  rectG(8, 6, 11, 8, "terra");            // clareira
+  [[3,3],[4,3],[3,5],[5,4],[15,3],[16,4],[15,5],[3,10],[4,11],[16,10],[15,12],[7,2],[12,2],[7,12],[12,12],[2,7],[17,7]].forEach(([x,y]) => setO(x, y, "arvore"));
+  [[6,6],[13,9],[5,4]].forEach(([x,y]) => setO(x, y, "tronco"));
+  [[5,7],[14,6],[8,10],[11,3],[4,8],[16,8]].forEach(([x,y]) => setO(x, y, "cogumelo"));
+  [[6,3],[13,3],[6,11],[13,11]].forEach(([x,y]) => setO(x, y, "arbusto"));
+  [[5,9],[14,12]].forEach(([x,y]) => setO(x, y, "rocha"));
+  [[8,6],[11,6],[8,8],[11,8]].forEach(([x,y]) => setO(x, y, "lanterna"));
+  setO(9, 6, "flor"); setO(10, 8, "flor-branca");
+}
+const PRESETS = { vila: presetVila, campos: presetCampos, floresta: presetFloresta };
+function loadPreset(key, withHistory){
+  if (withHistory) pushHistory();
+  PRESETS[key]();
+  syncCollisionAll();
+  $("#mapName").value = state.name;
+  syncSizeUI(); render(); save();
+  toast("Preset carregado: " + state.name);
+}
+document.querySelectorAll("[data-preset]").forEach(b =>
+  b.addEventListener("click", () => loadPreset(b.dataset.preset, true)));
+
+/* ============================== Tamanho / zoom ============================== */
+function fillSizeSelects(){
+  const w = $("#mapW"), h = $("#mapH");
+  [10, 15, 20, 25, 30, 35, 40].forEach(v => {
+    const o = document.createElement("option"); o.value = v; o.textContent = v; w.appendChild(o);
+  });
+  [10, 15, 20, 25, 30].forEach(v => {
+    const o = document.createElement("option"); o.value = v; o.textContent = v; h.appendChild(o);
+  });
+  syncSizeUI();
+}
+function syncSizeUI(){ $("#mapW").value = state.w; $("#mapH").value = state.h; }
+$("#btnResize").addEventListener("click", () => {
+  const nw = parseInt($("#mapW").value, 10), nh = parseInt($("#mapH").value, 10);
+  if (nw === state.w && nh === state.h) return;
+  pushHistory();
+  const g = newGrid(nw, nh, "grama"), o = newGrid(nw, nh, null), c = newGrid(nw, nh, false);
+  for (let y = 0; y < Math.min(nh, state.h); y++)
+    for (let x = 0; x < Math.min(nw, state.w); x++){ g[y][x] = state.ground[y][x]; o[y][x] = state.objects[y][x]; c[y][x] = state.collision[y][x]; }
+  state.w = nw; state.h = nh; state.ground = g; state.objects = o; state.collision = c;
+  render(); save(); toast(`Mapa redimensionado para ${nw}×${nh}`);
+});
+$("#zoomSel").addEventListener("change", () => { zoom = parseFloat($("#zoomSel").value); render(); });
+$("#mapName").addEventListener("change", () => { state.name = $("#mapName").value.trim() || "Mapa sem nome"; save(); });
+
+/* ============================== Exportar / importar ============================== */
+function exportData(){
+  return { app: "TileForge", version: "1.0.0", name: state.name, width: state.w, height: state.h,
+    tileSize: TILE, ground: state.ground, objects: state.objects, collision: state.collision };
+}
+function exportJSON(){
+  const s = JSON.stringify(exportData(), null, 2);
+  downloadBlob(new Blob([s], { type: "application/json" }), (state.name || "mapa").replace(/\s+/g, "-").toLowerCase() + ".json");
+  return s;
+}
+function renderMapCanvas(){
+  const c = document.createElement("canvas");
+  c.width = state.w * TILE; c.height = state.h * TILE;
+  const g = c.getContext("2d");
+  for (let y = 0; y < state.h; y++) for (let x = 0; x < state.w; x++){
+    g.drawImage(tileCanvas[state.ground[y][x]], x * TILE, y * TILE);
+    const o = state.objects[y][x];
+    if (o) g.drawImage(tileCanvas[o], x * TILE, y * TILE);
+  }
+  return c;
+}
+function exportPNG(){
+  renderMapCanvas().toBlob(b => downloadBlob(b, (state.name || "mapa").replace(/\s+/g, "-").toLowerCase() + ".png"), "image/png");
+}
+$("#btnExportJson").addEventListener("click", () => { exportJSON(); toast("JSON exportado"); });
+$("#btnExportPng").addEventListener("click", () => { exportPNG(); toast("PNG exportado"); });
+$("#btnImport").addEventListener("click", () => $("#fileInput").click());
+$("#fileInput").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { importJSON(r.result); };
+  r.readAsText(f);
+  e.target.value = "";
+});
+function importJSON(text){
+  let d;
+  try { d = JSON.parse(text); } catch (err){ toast("JSON inválido"); return false; }
+  if (!d || !Array.isArray(d.ground) || !Array.isArray(d.objects) || !Array.isArray(d.collision)) { toast("JSON inválido: faltam camadas"); return false; }
+  const h = d.ground.length, w = d.ground[0] ? d.ground[0].length : 0;
+  if (!w || !h || w < 1 || h < 1 || w > 60 || h > 60 || d.objects.length !== h || d.collision.length !== h){ toast("JSON inválido: dimensões"); return false; }
+  for (let y = 0; y < h; y++){
+    if (d.ground[y].length !== w || d.objects[y].length !== w || d.collision[y].length !== w){ toast("JSON inválido: linhas"); return false; }
+    for (let x = 0; x < w; x++){
+      if (!TILE_BY_ID[d.ground[y][x]]){ toast("JSON inválido: tile desconhecido " + d.ground[y][x]); return false; }
+      if (d.objects[y][x] !== null && !TILE_BY_ID[d.objects[y][x]]){ toast("JSON inválido: objeto desconhecido"); return false; }
+    }
+  }
+  pushHistory();
+  state = { name: d.name || "Mapa importado", w, h, ground: d.ground, objects: d.objects, collision: d.collision };
+  $("#mapName").value = state.name;
+  syncSizeUI(); render(); save();
+  toast("Mapa importado: " + state.name);
+  return true;
+}
+
+/* ============================== Autosave ============================== */
+let saveTimer = null;
+function save(){ try { localStorage.setItem(SAVE_KEY, snapshot()); } catch (e){ /* armazenamento cheio/bloqueado */ } }
+function scheduleSave(){ clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
+function loadSave(){
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.ground) || !d.w || !d.h) return false;
+    state = { name: d.name, w: d.w, h: d.h, ground: d.ground, objects: d.objects, collision: d.collision };
+    return true;
+  } catch (e){ return false; }
+}
+
+/* ============================== Init ============================== */
+fillSizeSelects();
+if (!loadSave()){ presetVila(); syncCollisionAll(); }
+$("#mapName").value = state.name;
+syncSizeUI();
+selectTile("grama");
+render();
+
+/* Gancho p/ testes automatizados (não afeta o uso normal) */
+window.__tileforge = {
+  get state(){ return state; },
+  TILES, TILE_BY_ID,
+  selectTile, setTool, setLayer, loadPreset, undo, redo,
+  exportJSON: () => JSON.stringify(exportData()),
+  importJSON,
+  renderPNGDataURL: () => renderMapCanvas().toDataURL("image/png"),
+  paintAt(x, y){ pushHistory(); paintCell(x, y); render(); save(); },
+  setCollisionMode(v){ collisionMode = !!v; $("#btnCollision").classList.toggle("active", collisionMode); render(); },
+};
+</script>
+</body>
+</html>
